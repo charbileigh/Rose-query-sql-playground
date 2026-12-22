@@ -1,0 +1,74 @@
+[
+  {
+    "id": "01-A",
+    "challenge": "01",
+    "sql": "SELECT name, price FROM products WHERE price < 100 ORDER BY price;",
+    "expected": "too_many"
+  },
+  {
+    "id": "01-B",
+    "challenge": "01",
+    "sql": "SELECT name, price FROM products WHERE category = 'Stationery' AND price < 100 ORDER BY price DESC;",
+    "expected": "order"
+  },
+  {
+    "id": "01-C",
+    "challenge": "01",
+    "sql": "SELECT p.name, p.price FROM products p WHERE 100 > p.price AND p.category = 'Stationery' ORDER BY p.price ASC;",
+    "expected": "match"
+  },
+  {
+    "id": "02-A",
+    "challenge": "02",
+    "sql": "SELECT name FROM customers WHERE city = 'Cape Town' ORDER BY customer_name;",
+    "expected": "column_error"
+  },
+  {
+    "id": "02-B",
+    "challenge": "02",
+    "sql": "SELECT name FROM customers WHERE city = 'Cape Town' ORDER BY name DESC;",
+    "expected": "order"
+  },
+  {
+    "id": "02-C",
+    "challenge": "02",
+    "sql": "SELECT c.name FROM customers AS c WHERE c.city = 'Cape Town' ORDER BY 1;",
+    "expected": "match"
+  },
+  {
+    "id": "03-A",
+    "challenge": "03",
+    "sql": "SELECT o.id, c.name, o.status FROM orders AS o JOIN customers AS c ON o.id = c.id ORDER BY o.id;",
+    "expected": "too_few"
+  },
+  {
+    "id": "03-B",
+    "challenge": "03",
+    "sql": "SELECT o.id, c.name, o.status FROM orders AS o JOIN customers AS c ORDER BY o.id;",
+    "expected": "too_many"
+  },
+  {
+    "id": "03-C",
+    "challenge": "03",
+    "sql": "SELECT ord.id, person.name, ord.status FROM customers person INNER JOIN orders ord ON person.id = ord.customer_id ORDER BY ord.id ASC;",
+    "expected": "match"
+  },
+  {
+    "id": "04-A",
+    "challenge": "04",
+    "sql": "SELECT category, COUNT(*) AS product_count, ROUND(AVG(price), 2) AS average_price FROM products;",
+    "expected": "too_few"
+  },
+  {
+    "id": "04-B",
+    "challenge": "04",
+    "sql": "SELECT category, COUNT(*) AS product_count, ROUND(AVG(price)) AS average_price FROM products GROUP BY category;",
+    "expected": "values"
+  },
+  {
+    "id": "04-C",
+    "challenge": "04",
+    "sql": "SELECT category, COUNT(id) AS product_count, ROUND(AVG(price), 2) AS average_price FROM products GROUP BY category ORDER BY category DESC;",
+    "expected": "match"
+  }
+]

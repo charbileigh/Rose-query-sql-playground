@@ -1,0 +1,67 @@
+{
+  "challenges": [
+    {
+      "id": "01",
+      "title": "Find your favourites",
+      "topic": "SELECT + WHERE",
+      "task": "Return the name and price of all Stationery products priced below R100. Sort by price, lowest first.",
+      "hint": "Use WHERE category = 'Stationery' AND price < 100, then ORDER BY price.",
+      "sql": "SELECT name, price\nFROM products\nWHERE category = 'Stationery' AND price < 100\nORDER BY price;",
+      "ordered": true,
+      "feedback": {
+        "columns": "Select just the product name and price, in that order.",
+        "too_many": "A Home item also costs less than R100. How could you filter by both category and price?",
+        "too_few": "Check both filters. Each Stationery product below R100 belongs in the result.",
+        "order": "You found the right products. Put the lowest price first.",
+        "values": "Check that each product belongs to Stationery and costs less than R100."
+      }
+    },
+    {
+      "id": "02",
+      "title": "Meet the customers",
+      "topic": "Filtering",
+      "task": "Find the names of customers from Cape Town. Sort their names alphabetically.",
+      "hint": "Filter city with WHERE, then use ORDER BY name.",
+      "sql": "SELECT name\nFROM customers\nWHERE city = 'Cape Town'\nORDER BY name;",
+      "ordered": true,
+      "feedback": {
+        "columns": "Return just the customer names. You can filter on city without selecting it.",
+        "too_many": "Which field tells you whether a customer lives in Cape Town?",
+        "too_few": "Check the city spelling and look for any extra filters that might exclude customers.",
+        "order": "You found the right names. Sort them alphabetically from A to Z.",
+        "values": "Check the city filter and make sure the result contains customer names."
+      }
+    },
+    {
+      "id": "03",
+      "title": "Connect the dots",
+      "topic": "JOIN",
+      "task": "List each order ID, customer name and order status, sorted by order ID.",
+      "hint": "Join orders.customer_id to customers.id. Aliases keep column names clear.",
+      "sql": "SELECT o.id, c.name, o.status\nFROM orders AS o\nJOIN customers AS c ON o.customer_id = c.id\nORDER BY o.id;",
+      "ordered": true,
+      "feedback": {
+        "columns": "Return the order ID, customer name and order status, in that order.",
+        "too_many": "An order should appear just once. Check whether the join pairs it with more than one customer.",
+        "too_few": "One customer can place several orders. Which column on each order identifies the customer who placed it?",
+        "order": "The rows match. Try sorting them by order ID, lowest first.",
+        "values": "Check who placed each order. The order ID and the customer ID identify different things."
+      }
+    },
+    {
+      "id": "04",
+      "title": "See the bigger picture",
+      "topic": "GROUP BY",
+      "task": "Show the number of products and average price per category. Round the average to two decimal places.",
+      "hint": "Use COUNT(*), ROUND(AVG(price), 2) and GROUP BY category.",
+      "sql": "SELECT category, COUNT(*) AS product_count,\n       ROUND(AVG(price), 2) AS average_price\nFROM products\nGROUP BY category;",
+      "ordered": false,
+      "feedback": {
+        "columns": "Include the category, product count and average price, in that order.",
+        "too_many": "Each category needs a single summary. Check for extra grouping columns.",
+        "too_few": "Which column should divide the products into separate groups before you count and average them?",
+        "values": "Count products in each category and round the average price to two decimal places."
+      }
+    }
+  ]
+}
