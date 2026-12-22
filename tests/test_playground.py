@@ -1,5 +1,6 @@
 """Exercise the real Web Worker and bundled SQLite engine in Chromium."""
 
+import json
 import os
 import threading
 import unittest
@@ -124,3 +125,72 @@ class Playground(unittest.TestCase):
         expect(self.page.locator("#count")).to_have_text("1728 rows")
         self.assertEqual(len(self.rows()), 500)
         expect(self.status).to_contain_text("500")
+
+    def check_answer(self, sql):
+        self.sql.fill(sql)
+        self.page.click("#check")
+        expect(self.page.locator("#check")).to_be_enabled(timeout=10000)
+        return self.page.locator("#feedback")
+
+    def test_twelve_learner_attempts_without_a_server_api(self):
+        posts = []
+        self.page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
+        catalogue = json.loads((ROOT / "challenges.json").read_text())["challenges"]
+        cases = json.loads((ROOT / "tests/attempts.json").read_text())
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                index = int(case["challenge"]) - 1
+                self.page.locator(".challenge").nth(index).click()
+                feedback = self.check_answer(case["sql"])
+                outcome = case["expected"]
+                if outcome == "match":
+                    expect(feedback).to_have_class("match")
+                elif outcome == "column_error":
+                    expect(feedback).to_contain_text("Check the column names")
+                else:
+                    expect(feedback).to_have_class("retry")
+                    expect(feedback).to_contain_text(catalogue[index]["feedback"][outcome])
+                    if case["id"] == "03-A":
+                        expect(feedback).to_contain_text("8 rows. Expected 12.")
+                    if case["id"] == "01-A":
+                        expect(feedback).to_contain_text("4 rows. Expected 3.")
+        self.assertEqual(posts, [])
+
+    def test_check_uses_a_fresh_shop_and_keeps_edits_in_the_playground(self):
+        self.run_query("UPDATE products SET price = 700 WHERE id = 1")
+        correct = self.load_example(1)
+        expect(self.check_answer("-- a comment\n" + correct)).to_have_class("match")
+        for sql in ("DELETE FROM products", "SELECT 1; SELECT 2", "PRAGMA query_only=OFF"):
+            expect(self.check_answer(sql)).to_contain_text("one SELECT")
+        self.run_query("SELECT price FROM products WHERE id = 1")
+        self.assertEqual(self.rows(), [["700"]])
+        expect(self.page.locator("#feedback")).to_be_empty()
+        self.page.click("#exit-practice")
+        expect(self.page.locator("#review")).to_be_hidden()
+
+    def test_check_detects_wrong_values_with_the_right_number_of_rows(self):
+        self.load_example(2)
+        sql = "SELECT 'Aisha Patel' FROM customers WHERE city = 'Cape Town'"
+        expect(self.check_answer(sql)).to_have_class("retry")
+        expect(self.check_answer("SELECT id, name FROM customers")).to_contain_text("just the customer names")
+        expect(self.check_answer("WITH c AS (SELECT * FROM customers) "
+                                 "SELECT name FROM c WHERE city = 'Cape Town' ORDER BY name")).to_have_class("match")
+
+    def test_api_failure_falls_back_to_a_local_hint(self):
+        catalogue = json.loads((ROOT / "challenges.json").read_text())
+        catalogue["useHintApi"] = True
+        self.page.route("**/challenges.json", lambda route: route.fulfill(json=catalogue))
+        self.page.route("**/api/hint", lambda route: route.fulfill(status=503))
+        self.page.reload()
+        self.load_example(1)
+        with self.page.expect_request("**/api/hint") as request:
+            message = self.check_answer("SELECT name, price FROM products WHERE price < 100")
+        self.assertEqual(request.value.post_data_json, {"challenge_id": "01", "outcome": "too_many"})
+        expect(message).to_contain_text("both category and price")
+
+    def test_all_example_answers_on_a_small_screen(self):
+        self.page.set_viewport_size({"width": 375, "height": 812})
+        for i in range(1, 5):
+            with self.subTest(challenge=i):
+                expect(self.check_answer(self.load_example(i))).to_have_class("match")
+                self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 375)

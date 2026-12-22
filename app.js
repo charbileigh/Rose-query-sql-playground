@@ -4,47 +4,26 @@ const starterSql = editor.value;
 let worker;
 let timer;
 let busy = true;
-const challenges = [
-  {
-    title: 'Find your favourites',
-    level: '01 · SELECT + WHERE',
-    task: 'Return the name and price of all Stationery products priced below R100. Sort by price, lowest first.',
-    hint: "Use WHERE category = 'Stationery' AND price < 100, then ORDER BY price.",
-    sql: "SELECT name, price\nFROM products\nWHERE category = 'Stationery' AND price < 100\nORDER BY price;",
-  },
-  {
-    title: 'Meet the customers',
-    level: '02 · Filtering',
-    task: 'Find the names of customers from Cape Town. Sort their names alphabetically.',
-    hint: 'Filter city with WHERE, then use ORDER BY name.',
-    sql: "SELECT name\nFROM customers\nWHERE city = 'Cape Town'\nORDER BY name;",
-  },
-  {
-    title: 'Connect the dots',
-    level: '03 · JOIN',
-    task: 'List each order ID, customer name and order status, sorted by order ID.',
-    hint: 'Join orders.customer_id to customers.id. Aliases keep column names clear.',
-    sql: 'SELECT o.id, c.name, o.status\nFROM orders AS o\nJOIN customers AS c ON o.customer_id = c.id\nORDER BY o.id;',
-  },
-  {
-    title: 'See the bigger picture',
-    level: '04 · GROUP BY',
-    task: 'Show the number of products and average price per category. Round the average to two decimal places.',
-    hint: 'Use COUNT(*), ROUND(AVG(price), 2) and GROUP BY category.',
-    sql: 'SELECT category, COUNT(*) AS product_count,\n       ROUND(AVG(price), 2) AS average_price\nFROM products\nGROUP BY category;',
-  },
-];
-function lines() {
+let activeChallenge;
+let useHintApi = false;
+let pendingCheck;
+
+function editorChanged() {
+  clearCheck();
+  if ($('results').hasChildNodes()) {
+    $('status').textContent =
+      'Showing the previous run. Run the edited query to refresh the results.';
+  }
   $('lines').textContent = editor.value
     .split('\n')
     .map((_, i) => i + 1)
     .join('\n');
 }
-editor.addEventListener('input', lines);
+editor.addEventListener('input', editorChanged);
 editor.addEventListener('scroll', () => {
   $('lines').scrollTop = editor.scrollTop;
 });
-lines();
+editorChanged();
 function setBusy(value) {
   busy = value;
   $('run').disabled = value;
@@ -80,7 +59,7 @@ function renderSchema(tables) {
     button.onclick = () => {
       if (busy) return;
       editor.value = 'SELECT * FROM "' + table.name.replaceAll('"', '""') + '" LIMIT 50;';
-      lines();
+      editorChanged();
       run();
     };
     detail.append(button);
@@ -212,40 +191,159 @@ editor.addEventListener('keydown', (e) => {
     e.preventDefault();
     const start = editor.selectionStart;
     editor.setRangeText('  ', start, editor.selectionEnd, 'end');
-    lines();
+    editorChanged();
   }
 });
-challenges.forEach((c, i) => {
-  const button = document.createElement('button');
-  button.className = 'challenge';
-  const n = document.createElement('b');
-  n.textContent = String(i + 1).padStart(2, '0');
-  const text = document.createElement('span');
-  text.textContent = c.title;
-  const small = document.createElement('small');
-  small.textContent = c.level.split(' · ')[1];
-  text.append(small);
-  button.append(n, text);
-  button.onclick = () => {
-    document.querySelectorAll('.challenge').forEach((b) => b.classList.remove('active'));
-    button.classList.add('active');
-    $('exercise').hidden = false;
-    $('difficulty').textContent = c.level;
-    $('exercise-title').textContent = c.title;
-    $('task').textContent = c.task;
-    $('hint-text').hidden = true;
-    $('hint-text').textContent = c.hint;
-    $('hint').textContent = 'Show hint';
-    $('solution').onclick = () => {
-      editor.value = c.sql;
-      lines();
-      editor.focus();
-    };
+
+function clearCheck() {
+  if (pendingCheck) {
+    clearTimeout(pendingCheck.timer);
+    pendingCheck.worker.terminate();
+    pendingCheck.request.abort();
+    pendingCheck = null;
+  }
+  $('check').disabled = false;
+  $('feedback').textContent = '';
+  $('feedback').className = '';
+}
+
+function feedback(message, kind) {
+  $('feedback').className = kind;
+  $('feedback').textContent = message;
+}
+
+async function getHint(challenge, outcome, signal) {
+  const local = challenge.feedback[outcome];
+  if (!useHintApi) return local;
+  try {
+    // Send only the mismatch category. The learner's SQL and rows stay in the tab.
+    const response = await fetch('api/hint', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challenge_id: challenge.id, outcome }),
+      signal,
+    });
+    if (response.ok) {
+      const { hint } = await response.json();
+      if (typeof hint === 'string' && hint.trim()) return hint;
+    }
+  } catch {
+    // A cancelled or unavailable service must not interrupt practice.
+  }
+  return local;
+}
+
+function checkAnswer() {
+  clearCheck();
+  const challenge = activeChallenge;
+  const attempt = editor.value.trim();
+  if (!attempt) return feedback('Write a SELECT query to check your answer.', 'retry');
+
+  const check = { worker: new Worker('check.js'), request: new AbortController() };
+  pendingCheck = check;
+  $('check').disabled = true;
+  feedback('Checking your answer…', 'pending');
+
+  function finish(message, kind = 'retry') {
+    // Input or challenge changes invalidate both the worker and the hint response.
+    if (pendingCheck !== check) return;
+    clearCheck();
+    feedback(message, kind);
+  }
+
+  check.timer = setTimeout(
+    () => finish('Check stopped after 8 seconds. Try a simpler query.'),
+    8000,
+  );
+  check.worker.onerror = () => finish('Unable to start the checker. Please try again.');
+  check.worker.onmessage = async ({ data }) => {
+    if (pendingCheck !== check) return;
+    clearTimeout(check.timer);
+    check.worker.terminate();
+    if (data.error) {
+      const tip = data.error.startsWith('no such column')
+        ? '. Check the column names in the database explorer.'
+        : '';
+      return finish(data.error + tip);
+    }
+    if (data.outcome === 'match') {
+      return finish(
+        'All ' + rowCount(data.expected) + ' match the expected result for this sample.',
+        'match',
+      );
+    }
+    const summary =
+      data.outcome === 'too_many' || data.outcome === 'too_few'
+        ? 'Your query returned ' + rowCount(data.actual) + '. Expected ' + data.expected + '. '
+        : '';
+    check.timer = setTimeout(() => check.request.abort(), 2500);
+    const hint = await getHint(challenge, data.outcome, check.request.signal);
+    finish(summary + hint);
   };
-  $('challenges').append(button);
-});
+  check.worker.postMessage({ attempt, reference: challenge.sql, ordered: challenge.ordered });
+}
+
+function selectChallenge(challenge, selected) {
+  clearCheck();
+  activeChallenge = challenge;
+  document.querySelectorAll('.challenge').forEach((button) => {
+    button.classList.toggle('active', button === selected);
+    button.setAttribute('aria-pressed', String(button === selected));
+  });
+  $('review').hidden = $('exercise').hidden = !challenge;
+  if (!challenge) return;
+  const label = challenge.id + ' · ' + challenge.topic;
+  $('review-title').textContent = 'Challenge ' + label;
+  $('review-task').textContent = challenge.task;
+  $('difficulty').textContent = label;
+  $('exercise-title').textContent = challenge.title;
+  $('hint-text').hidden = true;
+  $('hint-text').textContent = challenge.hint;
+  $('hint').textContent = 'Show hint';
+  if (window.matchMedia('(max-width: 1100px)').matches) {
+    $('review').scrollIntoView({ block: 'start' });
+  }
+}
+
+async function loadChallenges() {
+  try {
+    const response = await fetch('challenges.json');
+    if (!response.ok) throw new Error('Could not load challenges');
+    const catalogue = await response.json();
+    useHintApi = catalogue.useHintApi === true;
+    for (const challenge of catalogue.challenges) {
+      const button = document.createElement('button');
+      button.className = 'challenge';
+      button.setAttribute('aria-pressed', 'false');
+      const number = document.createElement('b');
+      number.textContent = challenge.id;
+      const text = document.createElement('span');
+      text.textContent = challenge.title;
+      const small = document.createElement('small');
+      small.textContent = challenge.topic;
+      text.append(small);
+      button.append(number, text);
+      button.onclick = () => selectChallenge(challenge, button);
+      $('challenges').append(button);
+    }
+  } catch {
+    $('challenges').textContent = 'Challenges could not load. You can still run your own SQL.';
+  }
+}
+
+$('check').onclick = checkAnswer;
+$('exit-practice').onclick = () => {
+  selectChallenge(null);
+  editor.focus();
+};
+$('solution').onclick = () => {
+  editor.value = activeChallenge.sql;
+  editorChanged();
+  editor.focus();
+};
 $('hint').onclick = () => {
   $('hint-text').hidden = !$('hint-text').hidden;
   $('hint').textContent = $('hint-text').hidden ? 'Show hint' : 'Hide hint';
 };
+loadChallenges();
 boot();

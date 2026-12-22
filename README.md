@@ -2,7 +2,7 @@
 
 A SQL practice playground with a fictional shop, four guided challenges and a browser-based SQLite database. The playground runs on GitHub Pages without a build step or a server database.
 
-## Run locally
+## Run the playground locally
 
 From the folder containing `index.html`, start a static web server.
 
@@ -21,17 +21,57 @@ Open [Rose Query locally](http://127.0.0.1:8000/). The worker and SQLite WebAsse
 - Edits stay in this tab. **Reset database** or a refresh restores the sample shop. After eight seconds, a long-running query stops and the database resets. The editor keeps your query for revision.
 - SQL statements run in sequence. If a later statement fails, an earlier change can remain. Use an explicit transaction when practising rollbacks.
 
-## Browser tests
+## Check an answer
+
+Select a challenge and press **Check answer**. A separate worker runs one read-only query on a fresh copy of the shop, then compares its results with the example answer. Your existing tables and edits stay intact. **Run query** still works on your editable database.
+
+The checker compares the number and order of columns, cell values and duplicate rows. It ignores column aliases and accepts different SQL that produces the expected result. Only challenges that ask for sorted output require the same row order. A match applies to this sample data. Other datasets can reveal differences.
+
+## Run the optional hint API
+
+Use Python 3.10 or later from the repository root. Start this server in place of the static server above.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 -m uvicorn tutor:app --host 127.0.0.1 --port 8000
+```
+
+Open [the playground](http://127.0.0.1:8000/) or [the interactive API docs](http://127.0.0.1:8000/docs). This first version selects written hints from `challenges.json`. It runs without model credentials. GitHub Pages uses the same hints locally, and the browser falls back to them if the API is unavailable.
+
+### Try challenge 03
+
+Select **Connect the dots**, paste this deliberately incorrect query and click **Check answer**.
+
+```sql
+SELECT o.id, c.name, o.status
+FROM orders AS o
+JOIN customers AS c ON o.id = c.id
+ORDER BY o.id;
+```
+
+The checker finds eight rows where it expected twelve. Only the challenge ID and mismatch category go to the API. SQL and result rows stay in the browser.
+
+```sh
+curl -X POST http://127.0.0.1:8000/api/hint \
+  -H 'Content-Type: application/json' \
+  -d '{"challenge_id":"03","outcome":"too_few"}'
+```
+
+Change `o.id` in the join condition to `o.customer_id`, then check again. The corrected query matches all twelve orders.
+
+## Browser and API tests
 
 The tests start their own local server and use the bundled SQLite engine. Run these commands in a Python virtual environment.
 
 ```sh
-python3 -m pip install playwright
+python3 -m pip install -r requirements-dev.txt
 python3 -m playwright install chromium
 python3 -m unittest discover -s tests -v
 ```
 
-Set `CHROMIUM_PATH` to use a local Chromium executable.
+Set `CHROMIUM_PATH` to use a local Chromium executable. The 12 examples in `tests/attempts.json` include both valid alternative answers and common mistakes.
 
 ## GitHub Pages
 
