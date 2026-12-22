@@ -12,6 +12,12 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Open [Rose Query locally](http://127.0.0.1:8000/). The worker and SQLite WebAssembly files need HTTP. Opening `index.html` directly will not load the database.
 
+## Choose a colour theme
+
+Open **Theme** in the top right, or tap the landscape icon on a phone. Choose **Peach Sorbet** or **Mint Pop** for light mode, or **Classic Rose** (the default) or **Midnight Bloom** for dark mode.
+
+Switching themes keeps your SQL, results and challenge in place. Your browser remembers the theme when local storage is available. With a keyboard, open the picker, press Tab to enter the choices, use the arrow keys to switch and press Escape to close.
+
 ## Practise
 
 - Press **Run query** or **Ctrl/Cmd + Enter** to run SQL. Each result displays up to 500 rows and shows the full row count.

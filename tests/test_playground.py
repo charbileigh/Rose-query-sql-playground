@@ -57,6 +57,70 @@ class Playground(unittest.TestCase):
         self.page.click("#solution")
         return self.sql.input_value()
 
+    def test_theme_switch_keeps_the_current_exercise_and_database(self):
+        self.run_query("CREATE TABLE notes(id INTEGER); INSERT INTO notes VALUES (7)")
+        answer = self.load_example(3)
+        self.run_query(answer)
+        self.page.click("#check")
+        feedback = self.page.locator("#feedback")
+        expect(feedback).to_have_class("match")
+        rows = self.rows()
+        html = self.page.locator("html")
+        expect(html).to_have_attribute("data-theme", "rose")
+        backgrounds = set()
+        self.page.click("#theme-picker summary")
+        for theme, mode in (("peach", "light"), ("mint", "light"),
+                            ("midnight", "dark"), ("rose", "dark")):
+            with self.subTest(theme=theme):
+                self.page.locator(f'input[name="theme"][value="{theme}"]').check()
+                expect(html).to_have_attribute("data-theme", theme)
+                expect(html).to_have_css("color-scheme", mode)
+                backgrounds.add(self.page.evaluate("getComputedStyle(document.body).backgroundColor"))
+                expect(self.sql).to_have_value(answer)
+                expect(feedback).to_have_class("match")
+                self.assertEqual(self.rows(), rows)
+        self.assertEqual(len(backgrounds), 4)
+        self.run_query("SELECT * FROM notes")
+        self.assertEqual(self.rows(), [["7"]])
+        expect(self.page.locator("#theme-picker fieldset")).to_be_hidden()
+
+    def test_theme_keyboard_navigation_and_saved_choice(self):
+        toggle = self.page.locator("#theme-picker summary")
+        toggle.press("Enter")
+        self.page.keyboard.press("Tab")
+        self.page.keyboard.press("ArrowDown")
+        expect(self.page.get_by_role("radio", name="Peach Sorbet Light")).to_be_checked()
+        self.page.keyboard.press("Escape")
+        expect(toggle).to_be_focused()
+        expect(self.page.locator("#theme-picker fieldset")).to_be_hidden()
+        self.page.reload()
+        expect(self.page.locator("html")).to_have_attribute("data-theme", "peach")
+        toggle.click()
+        expect(self.page.get_by_role("radio", name="Peach Sorbet Light")).to_be_checked()
+        self.page.evaluate("localStorage.setItem('rose-query:theme', 'retired-theme')")
+        self.page.reload()
+        expect(self.page.locator("html")).to_have_attribute("data-theme", "rose")
+
+    def test_theme_picker_on_a_small_screen_without_storage(self):
+        self.page.set_viewport_size({"width": 320, "height": 640})
+        self.page.add_init_script("""Object.defineProperty(window, 'localStorage', {
+            get() { throw new Error('Storage blocked'); }
+        })""")
+        self.page.reload()
+        expect(self.result.locator("table")).to_have_count(1)
+        self.assertTrue(self.page.locator(".brand-icon").evaluate(
+            "el => el.clientHeight < 2 * parseFloat(getComputedStyle(el).lineHeight)"
+        ))
+        self.page.click("#theme-picker summary")
+        menu = self.page.locator("#theme-picker fieldset").bounding_box()
+        self.assertGreaterEqual(menu["x"], 0)
+        self.assertLessEqual(menu["x"] + menu["width"], 320)
+        self.page.get_by_text("Midnight Bloom").click()
+        expect(self.page.locator("html")).to_have_attribute("data-theme", "midnight")
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 320)
+        self.run_query("SELECT 42")
+        self.assertEqual(self.rows(), [["42"]])
+
     def test_stationery_requires_both_filters(self):
         self.run_query(self.load_example(1))
         self.assertEqual(self.rows(), [
