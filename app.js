@@ -1,4 +1,43 @@
 const $ = (id) => document.getElementById(id);
+
+function setupThemePicker() {
+  const picker = $('theme-picker');
+  const root = document.documentElement;
+  const radios = [...picker.querySelectorAll('input')];
+  const current = radios.find((radio) => radio.value === root.dataset.theme) || radios[0];
+
+  function applyTheme(value) {
+    root.dataset.theme = value;
+    document.querySelector('meta[name="theme-color"]').content =
+      getComputedStyle(root).getPropertyValue('--header').trim();
+  }
+
+  current.checked = true;
+  applyTheme(current.value);
+  picker.addEventListener('change', (event) => {
+    applyTheme(event.target.value);
+    try {
+      localStorage.setItem('rose-query:theme', event.target.value);
+    } catch {
+      // Keep using the selected theme if the browser blocks saving preferences.
+    }
+  });
+
+  const closeOutside = (event) => {
+    if (picker.open && !picker.contains(event.target)) picker.open = false;
+  };
+  document.addEventListener('click', closeOutside);
+  document.addEventListener('focusin', closeOutside);
+  picker.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' || (event.key === 'Enter' && event.target.type === 'radio')) {
+      event.preventDefault();
+      picker.open = false;
+      picker.querySelector('summary').focus();
+    }
+  });
+}
+setupThemePicker();
+
 const editor = $('sql');
 const starterSql = editor.value;
 let worker;
