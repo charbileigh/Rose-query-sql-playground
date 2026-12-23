@@ -14,6 +14,13 @@
         "too_few": "Check both filters. Each Stationery product below R100 belongs in the result.",
         "order": "You found the right products. Put the lowest price first.",
         "values": "Check that each product belongs to Stationery and costs less than R100."
+      },
+      "clues": {
+        "columns": "Imagine printing a price tag. Which two fields tell a shopper what the item is and how much it costs?",
+        "too_many": "The tea towel costs R79, so it passes the price test. What second test would keep it out of a Stationery list?",
+        "too_few": "A bookmark set costs R45 and a notebook costs R89. Both are Stationery. Would your conditions let both through?",
+        "order": "The R45 bookmark set should come before the R65 gel pen set. Which field should control the order?",
+        "values": "Read one row as a shopper would. Does it show the product name followed by the price, and does that product meet both conditions?"
       }
     },
     {
@@ -30,6 +37,13 @@
         "too_few": "Check the city spelling and look for any extra filters that might exclude customers.",
         "order": "You found the right names. Sort them alphabetically from A to Z.",
         "values": "Check the city filter and make sure the result contains customer names."
+      },
+      "clues": {
+        "columns": "The city helps decide who belongs on the list. Does it need to appear on the list itself?",
+        "too_many": "Pick a customer from Durban. Which condition would prevent that person from appearing in your result?",
+        "too_few": "Preview the customers table and compare the city text with your filter, including the space between the two words.",
+        "order": "Compare Aisha Patel and Sipho Dlamini. Which name should appear first when you read the names from A to Z?",
+        "values": "Use the customer preview to check one row. Is the value you display the person's name or the place where they live?"
       }
     },
     {
@@ -46,6 +60,13 @@
         "too_few": "One customer can place several orders. Which column on each order identifies the customer who placed it?",
         "order": "The rows match. Try sorting them by order ID, lowest first.",
         "values": "Check who placed each order. The order ID and the customer ID identify different things."
+      },
+      "clues": {
+        "columns": "Read the requested output from left to right. Which table supplies the middle field, and which one supplies the other two?",
+        "too_many": "Follow one order through the join. How many customer records should it be paired with?",
+        "too_few": "Orders 1 and 4 belong to the same customer. In the orders table, which value stays the same for both even though the order numbers differ?",
+        "order": "Two purchases by one person can be far apart in the list. Which identifier puts the purchases in order regardless of the buyer?",
+        "values": "Trace order 4 in the sample shop. Should its buyer be the customer numbered 4, or the customer recorded on that order?"
       }
     },
     {
@@ -61,6 +82,12 @@
         "too_many": "Each category needs a single summary. Check for extra grouping columns.",
         "too_few": "Which column should divide the products into separate groups before you count and average them?",
         "values": "Count products in each category and round the average price to two decimal places."
+      },
+      "clues": {
+        "columns": "Sketch a summary row with a category label followed by two numbers. What does each number represent?",
+        "too_many": "A notebook and a pen belong in the same summary row. Would grouping by anything besides their category separate them?",
+        "too_few": "Imagine sorting products into baskets before calculating any averages. What label would you put on each basket?",
+        "values": "Compare the product count and the average separately. For the average, check when you round and how many decimal places you keep."
       }
     }
   ]
