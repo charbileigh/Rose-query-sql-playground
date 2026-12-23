@@ -610,10 +610,8 @@ h3 {
 #exercise h3 {
   font-size: 16px;
 }
-#hint-text {
-  padding-bottom: 12px;
-}
 #solution {
+  margin-top: 12px;
   font-size: 12px;
   width: 100%;
 }
@@ -753,10 +751,74 @@ footer a:hover {
   text-decoration: underline;
 }
 
-#review {
+#tutor {
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-  padding: 16px 18px;
+  padding: 14px 18px;
+}
+#tutor-info summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  list-style: none;
+  font-size: 15px;
+  font-weight: 650;
+}
+#tutor-info summary::-webkit-details-marker {
+  display: none;
+}
+#tutor-info svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+#tutor-info summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+#tutor-info[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+#tutor-mode {
+  margin-left: auto;
+  padding: 4px 9px;
+  background: var(--panel);
+  color: var(--secondary);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+#tutor-help {
+  margin-top: 8px;
+  font-size: 12px;
+}
+#tutor-start:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 9px;
+}
+#tutor-message {
+  flex: 1 1 220px;
+  font-size: 13px;
+  color: var(--text);
+}
+#tutor-action {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--panel);
+}
+#tutor-action:enabled:hover {
+  background: var(--selected);
+}
+#review {
+  margin-top: 12px;
 }
 .review-head,
 .review-actions {
@@ -779,6 +841,7 @@ footer a:hover {
   padding: 0 4px 6px;
 }
 .review-actions {
+  flex-wrap: wrap;
   margin-top: 12px;
   justify-content: start;
   color: var(--muted);
@@ -791,6 +854,7 @@ footer a:hover {
   color: var(--secondary);
   border-color: var(--accent);
 }
+#hint-text,
 #feedback:not(:empty) {
   margin-top: 13px;
   padding: 9px 12px;
@@ -828,11 +892,18 @@ footer a:hover {
   overflow-wrap: anywhere;
 }
 @media (max-width: 650px) {
-  #review {
+  #tutor {
     padding: 14px 12px;
   }
+  #tutor-info summary {
+    gap: 6px;
+    font-size: 14px;
+  }
+  #tutor-mode {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
   .review-actions {
-    flex-wrap: wrap;
     gap: 8px;
   }
 }

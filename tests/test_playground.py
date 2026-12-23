@@ -246,11 +246,70 @@ class Playground(unittest.TestCase):
         self.page.route("**/challenges.json", lambda route: route.fulfill(json=catalogue))
         self.page.route("**/api/hint", lambda route: route.fulfill(status=503))
         self.page.reload()
+        expect(self.page.locator("#tutor-mode")).to_have_text("Written hints")
+        self.page.click("#tutor-info summary")
+        expect(self.page.locator("#tutor-help")).to_contain_text("not configured on this server")
         self.load_example(1)
         with self.page.expect_request("**/api/hint") as request:
             message = self.check_answer("SELECT name, price FROM products WHERE price < 100")
         self.assertEqual(request.value.post_data_json, {"challenge_id": "01", "outcome": "too_many"})
         expect(message).to_contain_text("both category and price")
+
+    def test_tutor_is_visible_on_pages_and_can_demonstrate_a_join(self):
+        self.page.set_viewport_size({"width": 320, "height": 640})
+        posts = []
+        self.page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
+        expect(self.page.locator("#tutor-name")).to_be_in_viewport()
+        expect(self.page.locator("#tutor-mode")).to_have_text("Written hints")
+        self.page.click("#tutor-info summary")
+        expect(self.page.locator("#tutor-help")).to_contain_text("written in advance")
+        self.page.get_by_role("button", name="Try a JOIN").click()
+        expect(self.page.locator("#feedback")).to_contain_text("8 rows. Expected 12.")
+        expect(self.result.locator("th").first).to_have_text("id")
+        self.assertEqual(len(self.rows()), 8)
+        self.page.get_by_text("Get another clue").click()
+        expect(self.page.locator("#clue-text")).to_contain_text("Orders 1 and 4")
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 320)
+        self.assertEqual(posts, [])
+        self.page.click("#exit-practice")
+        expect(self.page.get_by_role("button", name="Try a JOIN")).to_be_visible()
+
+    def test_tutor_offers_written_hints_before_checking_any_answer(self):
+        tutor = self.page.locator("#tutor")
+        hint = tutor.locator("#hint")
+        challenges = json.loads((ROOT / "challenges.json").read_text())["challenges"]
+        for index, challenge in enumerate(challenges):
+            self.page.locator(".challenge").nth(index).click()
+            expect(hint).to_have_attribute("aria-expanded", "false")
+            expect(tutor.locator("#hint-text")).to_be_hidden()
+            hint.click()
+            expect(hint).to_have_attribute("aria-expanded", "true")
+            expect(tutor.locator("#hint-text")).to_be_visible()
+            expect(tutor.locator("#hint-text")).to_have_text(challenge["hint"])
+            expect(tutor.locator("#feedback")).to_be_empty()
+
+    def test_tutor_keeps_a_draft_when_choosing_a_challenge(self):
+        draft = "SELECT * FROM orders WHERE id = 7"
+        self.sql.fill(draft)
+        choose = self.page.get_by_role("button", name="Choose a challenge")
+        choose.click()
+        first = self.page.locator(".challenge").first
+        expect(first).to_be_focused()
+        first.press("Enter")
+        expect(self.page.locator("#review")).to_be_visible()
+        expect(self.sql).to_have_value(draft)
+        self.page.click("#exit-practice")
+        expect(choose).to_be_visible()
+        expect(self.sql).to_have_value(draft)
+
+    def test_missing_challenges_does_not_disable_sql(self):
+        self.page.route("**/challenges.json", lambda route: route.fulfill(status=404))
+        self.page.reload()
+        expect(self.page.locator("#tutor-mode")).to_have_text("Tutor unavailable")
+        expect(self.page.locator("#tutor-action")).to_be_hidden()
+        expect(self.page.locator("#results table")).to_have_count(1)
+        self.run_query("SELECT 42")
+        self.assertEqual(self.rows(), [["42"]])
 
     def test_static_join_clue_is_local_and_disappears_on_correction(self):
         posts = []
@@ -274,6 +333,7 @@ class Playground(unittest.TestCase):
         self.page.route("**/challenges.json", lambda route: route.fulfill(json=catalogue))
         self.page.route("**/api/hint", handler)
         self.page.reload()
+        expect(self.page.locator("#tutor-mode")).to_have_text("OpenAI configured")
         return self.load_example(3)
 
     def test_ai_clue_is_requested_once_and_never_grades(self):
@@ -296,9 +356,10 @@ class Playground(unittest.TestCase):
         expect(self.check_answer(wrong)).to_contain_text("Check the join.")
         request = {"challenge_id": "03", "outcome": "too_few"}
         self.assertEqual(payloads, [request])
-        self.page.get_by_text("Ask AI for another clue").click()
+        self.page.get_by_text("Ask AI for another clue", exact=True).click()
         expect(self.page.locator("#clue-text")).to_have_text(reply)
         expect(self.page.locator("#clue-label")).to_have_text("AI clue · OpenAI")
+        expect(self.page.locator("#tutor-mode")).to_have_text("OpenAI active")
         self.page.click("#clue-label")
         self.page.click("#clue-label")
         expect(self.page.locator("#clue-text")).to_be_visible()
@@ -330,6 +391,7 @@ class Playground(unittest.TestCase):
                 pending.pop().fulfill(status=503)
                 expect(self.page.locator("#clue-text")).to_contain_text("Orders 1 and 4")
                 expect(self.page.locator("#clue-label")).to_contain_text("AI unavailable")
+                expect(self.page.locator("#tutor-mode")).to_have_text("AI unavailable")
         expect(self.check_answer(correct)).to_have_class("match")
 
     def test_all_example_answers_on_a_small_screen(self):

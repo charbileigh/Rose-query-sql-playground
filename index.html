@@ -54,29 +54,51 @@
 <main><div class="intro"><div><div class="eyebrow">A LITTLE PRACTICE. A LOT OF POSSIBILITY.</div><h1>Make yourself queryous<span>.</span></h1><p>Your own SQL sandbox. Explore the data, try an idea, see what happens.</p></div><button id="reset" disabled class="secondary">↻ Reset database</button></div>
 <div class="workspace"><aside class="panel schema"><div class="panel-head"><h2>Database explorer</h2><span class="mini">SCHEMA</span></div><div class="database-name">◫ &nbsp; rose_shop <span>Sample database</span></div><div id="schema"></div><div class="aside-note">Prices are in ZAR. All people and orders are fictional.<br><br>Changes stay in this tab until you refresh or reset.</div></aside>
 <section class="desk"><div class="panel editor"><div class="panel-head"><h2><span class="accent">⌘</span> &nbsp; Query editor</h2><span class="mini">SQLite</span></div>
-    <div id="review" hidden>
-      <div class="review-head">
-        <div>
-          <div class="eyebrow" id="review-title"></div>
-          <p id="review-task"></p>
-        </div>
-        <button id="exit-practice" class="text-button" aria-label="Close challenge" title="Close challenge">×</button>
-      </div>
-      <div class="review-actions">
-        <button id="check" class="secondary">Check answer</button>
-        <span>Uses a fresh copy of the sample shop.</span>
-      </div>
-      <p id="feedback" role="status" aria-live="polite"></p>
-      <details id="extra-clue" hidden>
-        <summary id="clue-label">Get another clue</summary>
-        <p id="clue-text" role="status" aria-live="polite"></p>
+    <section id="tutor" aria-labelledby="tutor-name">
+      <details id="tutor-info">
+        <summary>
+          <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+            <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 10c0-4-2-6-6-6 0 4 2 6 6 6Zm0 0c0-5 3-8 8-8 0 5-3 8-8 8Z"/>
+              <path d="M12 10h8a9 9 0 0 1 0 18h-7l-7 2 1-5a9 9 0 0 1 5-15Z"/>
+              <path d="M12 17v1m8-1v1m-6 4q2 2 4 0"/>
+            </g>
+          </svg>
+          <span id="tutor-name">Rose Tutor</span>
+          <span id="tutor-mode" role="status">Loading…</span>
+        </summary>
+        <p id="tutor-help"></p>
       </details>
-    </div>
+      <div id="tutor-start">
+        <p id="tutor-message">Loading practice challenges…</p>
+        <button class="secondary" id="tutor-action" hidden></button>
+      </div>
+      <div id="review" hidden>
+        <div class="review-head">
+          <div>
+            <div class="eyebrow" id="review-title"></div>
+            <p id="review-task"></p>
+          </div>
+          <button id="exit-practice" class="text-button" aria-label="Close challenge" title="Close challenge">×</button>
+        </div>
+        <div class="review-actions">
+          <button id="check" class="secondary">Check answer</button>
+          <button id="hint" class="text-button" aria-controls="hint-text" aria-expanded="false">Show hint</button>
+          <span>Uses a fresh copy of the sample shop.</span>
+        </div>
+        <p id="hint-text" hidden></p>
+        <p id="feedback" role="status" aria-live="polite"></p>
+        <details id="extra-clue" hidden>
+          <summary id="clue-label">Get another clue</summary>
+          <p id="clue-text" role="status" aria-live="polite"></p>
+        </details>
+      </div>
+    </section>
     <div class="editor-body"><div class="gutter" aria-hidden="true" id="lines">1</div><textarea id="sql" aria-label="SQL query" spellcheck="false">-- Start with a little exploration.
 SELECT name, category, price
 FROM products
 WHERE price &lt; 300
 ORDER BY price;</textarea></div><div class="editor-footer"><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run</span><button id="run" disabled>▶ &nbsp; Run query</button></div></div>
 <div class="panel results"><div class="panel-head"><h2>Results <span id="count" class="count">—</span></h2><span id="timing" class="mini"></span></div><div id="status" role="status" aria-live="polite">Preparing your database…</div><div id="results"></div></div></section>
-<aside class="panel practice"><div class="panel-head"><h2>Practice corner</h2><span class="accent">✧</span></div><div class="practice-content"><div class="eyebrow">SMALL STEPS, SHARPER SQL</div><h3>Pick a challenge</h3><p>Build your confidence, one query at a time.</p><div id="challenges"></div><div id="exercise" hidden><span class="mini" id="difficulty"></span><h3 id="exercise-title"></h3><button id="hint" class="text-button">Show hint</button><p id="hint-text" hidden></p><button id="solution" class="secondary">Load example answer</button></div><details class="cheatsheet"><summary>Quick SQL reference</summary><p><code>SELECT</code> choose columns<br><code>FROM</code> choose a table<br><code>WHERE</code> filter rows<br><code>ORDER BY</code> sort results<br><code>GROUP BY</code> group rows<br><code>JOIN</code> connect tables<br><code>LIMIT</code> cap returned rows</p></details></div></aside></div>
+<aside class="panel practice"><div class="panel-head"><h2>Practice corner</h2><span class="accent">✧</span></div><div class="practice-content"><div class="eyebrow">SMALL STEPS, SHARPER SQL</div><h3>Pick a challenge</h3><p>Build your confidence, one query at a time.</p><div id="challenges"></div><div id="exercise" hidden><span class="mini" id="difficulty"></span><h3 id="exercise-title"></h3><button id="solution" class="secondary">Load example answer</button></div><details class="cheatsheet"><summary>Quick SQL reference</summary><p><code>SELECT</code> choose columns<br><code>FROM</code> choose a table<br><code>WHERE</code> filter rows<br><code>ORDER BY</code> sort results<br><code>GROUP BY</code> group rows<br><code>JOIN</code> connect tables<br><code>LIMIT</code> cap returned rows</p></details></div></aside></div>
 <footer><span>rose query <span class="accent">/</span> a space to learn by doing</span><a href="https://github.com/charbileigh/Rose-query-sql-playground/archive/refs/heads/main.zip">Download the code ↗</a></footer></main><script src="app.js"></script></body></html>
