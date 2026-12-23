@@ -1,4 +1,4 @@
-importScripts('vendor/sql-wasm.js', 'seed.js');
+importScripts('vendor/sql-wasm.js', 'seed.js' + location.search);
 let SQL, db;
 function reset() {
   if (db) db.close();

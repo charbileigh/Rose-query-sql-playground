@@ -111,3 +111,7 @@ For model comparisons, the `hint_model` logger emits the challenge ID, mismatch 
 ## GitHub Pages
 
 Serve the repository root and keep `vendor/` beside `index.html`. The app uses [sql.js](https://github.com/sql-js/sql.js) 1.13.0 under the [MIT licence](vendor/LICENSE). SQLite is in the public domain.
+
+If the hints fail to load, use **Retry hints** above the editor. This reloads the challenges while keeping your query and any changes to the sample shop.
+
+When publishing a change to the playground, give `app.js` and `style.css` in `index.html` the same new `?v=` value. The script passes that version to the challenge catalogue, workers and seed data. This keeps a returning visitor's browser from reusing older files with a newer page.

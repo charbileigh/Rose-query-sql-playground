@@ -1,4 +1,6 @@
 const $ = (id) => document.getElementById(id);
+// Use the release from the script URL, independent of the visitor's page URL.
+const release = new URL(document.currentScript.src).search;
 
 function setupThemePicker() {
   const picker = $('theme-picker');
@@ -133,7 +135,7 @@ function engineUnavailable() {
 }
 
 function boot(afterTimeout = false) {
-  worker = new Worker('worker.js');
+  worker = new Worker('worker.js' + release);
   worker.onerror = engineUnavailable;
   worker.onmessage = ({ data }) => {
     if (data.type === 'unavailable') return engineUnavailable();
@@ -363,7 +365,7 @@ function checkAnswer() {
   const attempt = editor.value.trim();
   if (!attempt) return feedback('Write a SELECT query to check your answer.', 'retry');
 
-  const check = { worker: new Worker('check.js'), request: new AbortController() };
+  const check = { worker: new Worker('check.js' + release), request: new AbortController() };
   pendingCheck = check;
   $('check').disabled = true;
   feedback('Checking your answer…', 'pending');
@@ -438,10 +440,21 @@ function selectChallenge(challenge, selected) {
 }
 
 async function loadChallenges() {
+  tutorMode('Loading…', 'Fetching the practice challenges and hints.');
+  $('tutor-message').textContent = 'Loading practice challenges…';
+  $('challenges').replaceChildren();
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 8000);
   try {
-    const response = await fetch('challenges.json');
+    const response = await fetch('challenges.json' + release, {
+      signal: request.signal,
+      cache: 'no-cache',
+    });
     if (!response.ok) throw new Error('Could not load challenges');
     const catalogue = await response.json();
+    if (!Array.isArray(catalogue.challenges) || !catalogue.challenges.length) {
+      throw new Error('No practice challenges found');
+    }
     useHintApi = catalogue.useHintApi === true;
     aiClues = useHintApi && catalogue.aiClues === true;
     if (aiClues) {
@@ -451,6 +464,7 @@ async function loadChallenges() {
         ? 'OpenAI is not configured on this server. You can still check answers and get two written hints.'
         : 'Pick a challenge and choose “Show hint” whenever you get stuck. Check your answer for more feedback. These hints are written in advance.');
     }
+    const buttons = document.createDocumentFragment();
     for (const challenge of catalogue.challenges) {
       const button = document.createElement('button');
       button.className = 'challenge';
@@ -465,14 +479,26 @@ async function loadChallenges() {
       button.append(number, text);
       button.onclick = () => selectChallenge(challenge, button);
       if (challenge.id === '03') joinButton = button;
-      $('challenges').append(button);
+      buttons.append(button);
     }
+    $('challenges').replaceChildren(buttons);
     updateTutorStart();
   } catch {
+    joinButton = null;
     $('tutor-action').hidden = true;
-    tutorMode('Tutor unavailable', 'Refresh the page to try loading the practice challenges again.');
-    $('tutor-message').textContent = 'Challenges could not load. You can still run SQL below.';
-    $('challenges').textContent = 'Challenges could not load. You can still run your own SQL.';
+    tutorMode('Tutor unavailable', 'Retrying keeps your SQL and your changes to the sample shop.');
+    $('tutor-message').textContent = 'Hints could not load. You can still run SQL below.';
+    $('challenges').textContent = 'Select “Retry hints” above the editor to reload the challenges.';
+    const retry = document.createElement('button');
+    retry.className = 'secondary';
+    retry.textContent = 'Retry hints';
+    retry.onclick = () => {
+      retry.remove();
+      loadChallenges();
+    };
+    $('tutor-start').append(retry);
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
