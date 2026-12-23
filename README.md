@@ -27,6 +27,14 @@ Switching themes keeps your SQL, results and challenge in place. Your browser re
 - Edits stay in this tab. **Reset database** or a refresh restores the sample shop. After eight seconds, a long-running query stops and the database resets. The editor keeps your query for revision.
 - SQL statements run in sequence. If a later statement fails, an earlier change can remain. Use an explicit transaction when practising rollbacks.
 
+## Find Rose Tutor
+
+Look above the SQL editor for **Rose Tutor**. Pick any challenge and choose **Show hint** before checking your answer.
+
+Select **Try a JOIN** to run and check a query that returns eight of the twelve orders. Open **Get another clue** for a written hint. If you've already typed your own SQL, **Choose a challenge** keeps your draft in place.
+
+On GitHub Pages, the tutor displays **Written hints**. You can use all four challenges without setting up an account or API key.
+
 ## Check an answer
 
 Select a challenge and press **Check answer**. A separate worker runs one read-only query on a fresh copy of the shop, then compares its results with the example answer. Your existing tables and edits stay intact. **Run query** still works on your editable database.
@@ -57,7 +65,7 @@ OPENAI_API_KEY="$(python3 -c 'from getpass import getpass; print(getpass("OpenAI
   python3 -m uvicorn tutor:app --host 127.0.0.1 --port 8000
 ```
 
-Refresh the playground. **Ask AI for another clue** appears after a result mismatch. Only opening that clue requests generation, which can use your provider quota. Closing and reopening it reuses the same response until the next check or edit. Correct answers and SQL errors stay local.
+Refresh the playground and look for **OpenAI configured** in Rose Tutor. **Ask AI for another clue** appears after a result mismatch. Only opening that clue requests generation, which can use your provider quota. A successful reply changes the status to **OpenAI active**. If generation fails, the tutor shows **AI unavailable** and gives a written clue. Closing and reopening the clue reuses the same response until the next check or edit. Correct answers and SQL errors stay local.
 
 FastAPI sends OpenAI the challenge task, sample table definitions, mismatch category and first written hint. The learner's SQL, result rows and reference query stay out of the model request. The model can suggest a next step, but it cannot see the exact mistake or change the grade. The browser labels generated text **AI clue · OpenAI**. A timeout, failed request or rejected reply displays a written practice clue instead.
 
@@ -65,7 +73,7 @@ The default model is `gpt-5.4-mini`. Set `ROSE_QUERY_MODEL` to override it. See 
 
 ### Try challenge 03
 
-Select **Connect the dots**, paste this deliberately incorrect query and click **Check answer**.
+Choose **Try a JOIN** in Rose Tutor, or select **Connect the dots**, paste this deliberately incorrect query and click **Check answer**.
 
 ```sql
 SELECT o.id, c.name, o.status

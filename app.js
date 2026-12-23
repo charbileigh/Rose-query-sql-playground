@@ -40,6 +40,12 @@ setupThemePicker();
 
 const editor = $('sql');
 const starterSql = editor.value;
+// A deliberate mistake for the guided example. Matching the primary keys loses four orders.
+const joinExample = `SELECT o.id, c.name, o.status
+FROM orders AS o
+JOIN customers AS c ON o.id = c.id
+ORDER BY o.id;`;
+let joinButton;
 let worker;
 let timer;
 let busy = true;
@@ -51,6 +57,7 @@ let activeClue;
 
 function editorChanged() {
   clearCheck();
+  updateTutorStart();
   if ($('results').hasChildNodes()) {
     $('status').textContent =
       'Showing the previous run. Run the edited query to refresh the results.';
@@ -69,6 +76,7 @@ function setBusy(value) {
   busy = value;
   $('run').disabled = value;
   $('reset').disabled = value;
+  $('tutor-action').disabled = value;
   $('run').textContent = value ? 'Running…' : '▶  Run query';
 }
 function renderSchema(tables) {
@@ -261,6 +269,46 @@ function feedback(message, kind) {
   $('feedback').textContent = message;
 }
 
+function tutorMode(label, description) {
+  $('tutor-mode').textContent = label;
+  $('tutor-help').textContent = description;
+}
+
+function canTryJoin() {
+  const sql = editor.value;
+  return joinButton && (!sql.trim() || sql === starterSql || sql === joinExample);
+}
+
+function updateTutorStart() {
+  if (activeChallenge || !$('challenges').childElementCount) return;
+  const demo = canTryJoin();
+  const action = demo ? 'Try a JOIN' : 'Choose a challenge';
+  if ($('tutor-action').textContent === action) return;
+  $('tutor-message').textContent = demo
+    ? 'An order and a customer can both have ID 1. Does that mean the customer placed that order?'
+    : 'Pick a challenge, then choose “Show hint”. Your draft stays in the editor.';
+  $('tutor-action').textContent = action;
+  $('tutor-action').hidden = false;
+  $('tutor-action').disabled = busy;
+}
+
+$('tutor-action').onclick = () => {
+  if (!canTryJoin()) {
+    const first = $('challenges').querySelector('button');
+    first.focus();
+    first.scrollIntoView({ block: 'center' });
+    return;
+  }
+  $('tutor-info').open = false;
+  joinButton.click();
+  editor.value = joinExample;
+  editorChanged();
+  run();
+  checkAnswer();
+  // Keep the feedback visible without opening the phone keyboard.
+  $('tutor-info').querySelector('summary').focus({ preventScroll: true });
+};
+
 async function getHint(challenge, outcome, signal, extra = false) {
   const local = {
     hint: extra ? challenge.clues[outcome] : challenge.feedback[outcome],
@@ -299,7 +347,12 @@ $('extra-clue').ontoggle = async () => {
   clearTimeout(clue.timer);
   if (activeClue !== clue) return;
   let label = aiClues ? 'Practice clue · AI unavailable' : 'Practice clue';
-  if (result.source === 'openai') label = 'AI clue · OpenAI';
+  if (result.source === 'openai') {
+    label = 'AI clue · OpenAI';
+    tutorMode('OpenAI active', 'AI clues use the task and the type of mistake. Your SQL and results stay in this tab.');
+  } else if (aiClues) {
+    tutorMode('AI unavailable', 'A built-in clue is ready instead. You can try AI again after your next check.');
+  }
   $('clue-label').textContent = label;
   $('clue-text').textContent = result.hint;
 };
@@ -362,6 +415,8 @@ function checkAnswer() {
 function selectChallenge(challenge, selected) {
   clearCheck();
   activeChallenge = challenge;
+  $('tutor-start').hidden = Boolean(challenge);
+  updateTutorStart();
   document.querySelectorAll('.challenge').forEach((button) => {
     button.classList.toggle('active', button === selected);
     button.setAttribute('aria-pressed', String(button === selected));
@@ -376,8 +431,9 @@ function selectChallenge(challenge, selected) {
   $('hint-text').hidden = true;
   $('hint-text').textContent = challenge.hint;
   $('hint').textContent = 'Show hint';
+  $('hint').setAttribute('aria-expanded', 'false');
   if (window.matchMedia('(max-width: 1100px)').matches) {
-    $('review').scrollIntoView({ block: 'start' });
+    $('tutor').scrollIntoView({ block: 'start' });
   }
 }
 
@@ -388,6 +444,13 @@ async function loadChallenges() {
     const catalogue = await response.json();
     useHintApi = catalogue.useHintApi === true;
     aiClues = useHintApi && catalogue.aiClues === true;
+    if (aiClues) {
+      tutorMode('OpenAI configured', 'Check a challenge first. If the results differ, choose “Ask AI for another clue”. Your SQL and results stay in this tab.');
+    } else {
+      tutorMode('Written hints', useHintApi
+        ? 'OpenAI is not configured on this server. You can still check answers and get two written hints.'
+        : 'Pick a challenge and choose “Show hint” whenever you get stuck. Check your answer for more feedback. These hints are written in advance.');
+    }
     for (const challenge of catalogue.challenges) {
       const button = document.createElement('button');
       button.className = 'challenge';
@@ -401,9 +464,14 @@ async function loadChallenges() {
       text.append(small);
       button.append(number, text);
       button.onclick = () => selectChallenge(challenge, button);
+      if (challenge.id === '03') joinButton = button;
       $('challenges').append(button);
     }
+    updateTutorStart();
   } catch {
+    $('tutor-action').hidden = true;
+    tutorMode('Tutor unavailable', 'Refresh the page to try loading the practice challenges again.');
+    $('tutor-message').textContent = 'Challenges could not load. You can still run SQL below.';
     $('challenges').textContent = 'Challenges could not load. You can still run your own SQL.';
   }
 }
@@ -420,6 +488,7 @@ $('solution').onclick = () => {
 };
 $('hint').onclick = () => {
   $('hint-text').hidden = !$('hint-text').hidden;
+  $('hint').setAttribute('aria-expanded', String(!$('hint-text').hidden));
   $('hint').textContent = $('hint-text').hidden ? 'Show hint' : 'Hide hint';
 };
 loadChallenges();
