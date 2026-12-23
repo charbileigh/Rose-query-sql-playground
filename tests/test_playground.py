@@ -7,13 +7,19 @@ import unittest
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+PROJECT = "/Rose-query-sql-playground"
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
+    # Mount the repository at the same subpath as the public GitHub Pages site.
+    def translate_path(self, path):
+        return super().translate_path(path.removeprefix(PROJECT))
+
     def log_message(self, *args):
         pass
 
@@ -26,7 +32,7 @@ class Playground(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cls.addClassCleanup(server.server_close)
         cls.addClassCleanup(server.shutdown)
-        cls.url = f"http://127.0.0.1:{server.server_port}/"
+        cls.url = f"http://127.0.0.1:{server.server_port}{PROJECT}/"
         playwright = sync_playwright().start()
         cls.addClassCleanup(playwright.stop)
         cls.browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
@@ -243,7 +249,7 @@ class Playground(unittest.TestCase):
     def test_api_failure_falls_back_to_a_local_hint(self):
         catalogue = json.loads((ROOT / "challenges.json").read_text())
         catalogue["useHintApi"] = True
-        self.page.route("**/challenges.json", lambda route: route.fulfill(json=catalogue))
+        self.page.route("**/challenges.json*", lambda route: route.fulfill(json=catalogue))
         self.page.route("**/api/hint", lambda route: route.fulfill(status=503))
         self.page.reload()
         expect(self.page.locator("#tutor-mode")).to_have_text("Written hints")
@@ -254,6 +260,26 @@ class Playground(unittest.TestCase):
             message = self.check_answer("SELECT name, price FROM products WHERE price < 100")
         self.assertEqual(request.value.post_data_json, {"challenge_id": "01", "outcome": "too_many"})
         expect(message).to_contain_text("both category and price")
+
+    def test_pages_uses_matching_files_even_if_unversioned_scripts_are_stale(self):
+        requests = []
+        self.page.context.on("request", lambda req: requests.append(urlsplit(req.url)))
+        # Previously the browser could reuse an older app.js that never started the tutor.
+        self.page.route("**/app.js", lambda route: route.fulfill(
+            content_type="application/javascript", body="// previous release"
+        ))
+        self.page.goto(self.url + "?from=portfolio")
+        expect(self.page.locator("#tutor-mode")).to_have_text("Written hints")
+        self.page.get_by_role("button", name="Try a JOIN").click()
+        expect(self.page.locator("#feedback")).to_contain_text("8 rows. Expected 12.")
+        assets = ("app.js", "style.css", "challenges.json", "worker.js", "check.js", "seed.js")
+        versions = set()
+        for asset in assets:
+            queries = [req.query for req in requests if req.path == f"{PROJECT}/{asset}"]
+            self.assertTrue(queries, asset)
+            versions.update(queries)
+        self.assertEqual(len(versions), 1)
+        self.assertRegex(versions.pop(), r"^v=.+")
 
     def test_tutor_is_visible_on_pages_and_can_demonstrate_a_join(self):
         self.page.set_viewport_size({"width": 320, "height": 640})
@@ -302,14 +328,40 @@ class Playground(unittest.TestCase):
         expect(choose).to_be_visible()
         expect(self.sql).to_have_value(draft)
 
-    def test_missing_challenges_does_not_disable_sql(self):
-        self.page.route("**/challenges.json", lambda route: route.fulfill(status=404))
+    def test_retry_loads_written_hints_without_resetting_the_editor_or_shop(self):
+        self.page.route("**/challenges.json*", lambda route: route.fulfill(status=404), times=1)
         self.page.reload()
         expect(self.page.locator("#tutor-mode")).to_have_text("Tutor unavailable")
         expect(self.page.locator("#tutor-action")).to_be_hidden()
         expect(self.page.locator("#results table")).to_have_count(1)
-        self.run_query("SELECT 42")
+        self.run_query("CREATE TABLE draft AS SELECT 42 AS num")
+        sql = "SELECT num FROM draft"
+        self.sql.fill(sql)
+        retry = self.page.get_by_role("button", name="Retry hints")
+        retry.click()
+        expect(self.page.locator("#tutor-mode")).to_have_text("Written hints")
+        expect(retry).to_be_hidden()
+        expect(self.page.locator(".challenge")).to_have_count(4)
+        expect(self.sql).to_have_value(sql)
+        self.page.click("#run")
+        expect(self.page.locator("#run")).to_be_enabled()
         self.assertEqual(self.rows(), [["42"]])
+        self.page.locator(".challenge").nth(2).click()
+        self.page.click("#hint")
+        expect(self.page.locator("#hint-text")).to_contain_text("orders.customer_id")
+
+    def test_stalled_challenge_download_offers_retry_instead_of_loading_forever(self):
+        pending = []
+        self.page.route("**/challenges.json*", lambda route: pending.append(route), times=1)
+        self.page.reload()
+        expect(self.page.locator("#results table")).to_have_count(1)
+        expect(self.page.locator("#tutor-mode")).to_have_text("Loading…")
+        retry = self.page.get_by_role("button", name="Retry hints")
+        expect(retry).to_be_visible(timeout=10000)
+        pending.pop().abort()
+        retry.click()
+        expect(self.page.locator("#tutor-mode")).to_have_text("Written hints")
+        expect(self.page.get_by_role("button", name="Try a JOIN")).to_be_enabled()
 
     def test_static_join_clue_is_local_and_disappears_on_correction(self):
         posts = []
@@ -330,7 +382,7 @@ class Playground(unittest.TestCase):
     def enable_clue_api(self, handler):
         catalogue = json.loads((ROOT / "challenges.json").read_text())
         catalogue.update(useHintApi=True, aiClues=True)
-        self.page.route("**/challenges.json", lambda route: route.fulfill(json=catalogue))
+        self.page.route("**/challenges.json*", lambda route: route.fulfill(json=catalogue))
         self.page.route("**/api/hint", handler)
         self.page.reload()
         expect(self.page.locator("#tutor-mode")).to_have_text("OpenAI configured")

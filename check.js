@@ -1,5 +1,5 @@
 // This worker lives for one check. It never receives the editable playground database.
-importScripts('vendor/sql-wasm.js', 'seed.js');
+importScripts('vendor/sql-wasm.js', 'seed.js' + location.search);
 
 const singleQuery = 'Check one SELECT query at a time. Use Run query for other SQL.';
 
