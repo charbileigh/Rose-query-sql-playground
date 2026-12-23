@@ -45,7 +45,9 @@ let timer;
 let busy = true;
 let activeChallenge;
 let useHintApi = false;
+let aiClues = false;
 let pendingCheck;
+let activeClue;
 
 function editorChanged() {
   clearCheck();
@@ -235,6 +237,14 @@ editor.addEventListener('keydown', (e) => {
 });
 
 function clearCheck() {
+  if (activeClue) {
+    activeClue.request.abort();
+    clearTimeout(activeClue.timer);
+    activeClue = null;
+  }
+  $('extra-clue').open = false;
+  $('extra-clue').hidden = true;
+  $('clue-text').textContent = '';
   if (pendingCheck) {
     clearTimeout(pendingCheck.timer);
     pendingCheck.worker.terminate();
@@ -251,26 +261,48 @@ function feedback(message, kind) {
   $('feedback').textContent = message;
 }
 
-async function getHint(challenge, outcome, signal) {
-  const local = challenge.feedback[outcome];
-  if (!useHintApi) return local;
+async function getHint(challenge, outcome, signal, extra = false) {
+  const local = {
+    hint: extra ? challenge.clues[outcome] : challenge.feedback[outcome],
+    source: 'rules',
+  };
+  if (!useHintApi || (extra && !aiClues)) return local;
   try {
-    // Send only the mismatch category. The learner's SQL and rows stay in the tab.
+    // Never send the learner's SQL, result rows or database to the hint API.
+    const body = { challenge_id: challenge.id, outcome };
+    if (extra) body.mode = 'clue';
     const response = await fetch('api/hint', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ challenge_id: challenge.id, outcome }),
+      body: JSON.stringify(body),
       signal,
     });
     if (response.ok) {
-      const { hint } = await response.json();
-      if (typeof hint === 'string' && hint.trim()) return hint;
+      const { hint, source } = await response.json();
+      if (typeof hint === 'string' && hint.trim() && ['rules', 'openai'].includes(source)) {
+        return { hint, source };
+      }
     }
   } catch {
     // A cancelled or unavailable service must not interrupt practice.
   }
   return local;
 }
+
+$('extra-clue').ontoggle = async () => {
+  const clue = activeClue;
+  // Closing and reopening the same clue must not make another paid request.
+  if (!clue || !$('extra-clue').open || $('clue-text').textContent) return;
+  $('clue-text').textContent = 'Getting a clue…';
+  clue.timer = setTimeout(() => clue.request.abort(), 8000);
+  const result = await getHint(clue.challenge, clue.outcome, clue.request.signal, true);
+  clearTimeout(clue.timer);
+  if (activeClue !== clue) return;
+  let label = aiClues ? 'Practice clue · AI unavailable' : 'Practice clue';
+  if (result.source === 'openai') label = 'AI clue · OpenAI';
+  $('clue-label').textContent = label;
+  $('clue-text').textContent = result.hint;
+};
 
 function checkAnswer() {
   clearCheck();
@@ -283,11 +315,16 @@ function checkAnswer() {
   $('check').disabled = true;
   feedback('Checking your answer…', 'pending');
 
-  function finish(message, kind = 'retry') {
+  function finish(message, kind = 'retry', outcome) {
     // Input or challenge changes invalidate both the worker and the hint response.
     if (pendingCheck !== check) return;
     clearCheck();
     feedback(message, kind);
+    if (challenge.clues?.[outcome]) {
+      activeClue = { challenge, outcome, request: new AbortController() };
+      $('clue-label').textContent = aiClues ? 'Ask AI for another clue' : 'Get another clue';
+      $('extra-clue').hidden = false;
+    }
   }
 
   check.timer = setTimeout(
@@ -316,8 +353,8 @@ function checkAnswer() {
         ? 'Your query returned ' + rowCount(data.actual) + '. Expected ' + data.expected + '. '
         : '';
     check.timer = setTimeout(() => check.request.abort(), 2500);
-    const hint = await getHint(challenge, data.outcome, check.request.signal);
-    finish(summary + hint);
+    const { hint } = await getHint(challenge, data.outcome, check.request.signal);
+    finish(summary + hint, 'retry', data.outcome);
   };
   check.worker.postMessage({ attempt, reference: challenge.sql, ordered: challenge.ordered });
 }
@@ -350,6 +387,7 @@ async function loadChallenges() {
     if (!response.ok) throw new Error('Could not load challenges');
     const catalogue = await response.json();
     useHintApi = catalogue.useHintApi === true;
+    aiClues = useHintApi && catalogue.aiClues === true;
     for (const challenge of catalogue.challenges) {
       const button = document.createElement('button');
       button.className = 'challenge';

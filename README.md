@@ -33,6 +33,8 @@ Select a challenge and press **Check answer**. A separate worker runs one read-o
 
 The checker compares the number and order of columns, cell values and duplicate rows. It ignores column aliases and accepts different SQL that produces the expected result. Only challenges that ask for sorted output require the same row order. A match applies to this sample data. Other datasets can reveal differences.
 
+When a query runs but its result differs, the checker gives a first hint. Open **Get another clue** for a second way to think about the problem. All four challenges include written clues for GitHub Pages and local use. Editing the SQL, switching challenges or checking again clears the previous clue.
+
 ## Run the optional hint API
 
 Use Python 3.10 or later from the repository root. Start this server in place of the static server above.
@@ -44,7 +46,22 @@ python3 -m pip install -r requirements.txt
 python3 -m uvicorn tutor:app --host 127.0.0.1 --port 8000
 ```
 
-Open [the playground](http://127.0.0.1:8000/) or [the interactive API docs](http://127.0.0.1:8000/docs). This first version selects written hints from `challenges.json`. It runs without model credentials. GitHub Pages uses the same hints locally, and the browser falls back to them if the API is unavailable.
+Open [the playground](http://127.0.0.1:8000/) or [the interactive API docs](http://127.0.0.1:8000/docs). Without a key, FastAPI uses the same written hints as GitHub Pages.
+
+### Enable OpenAI locally
+
+Stop the local server with Ctrl+C. In the same virtual environment, run the following in a macOS or Linux terminal. The prompt hides the key and keeps it out of your command history.
+
+```sh
+OPENAI_API_KEY="$(python3 -c 'from getpass import getpass; print(getpass("OpenAI API key (hidden) "))')" \
+  python3 -m uvicorn tutor:app --host 127.0.0.1 --port 8000
+```
+
+Refresh the playground. **Ask AI for another clue** appears after a result mismatch. Only opening that clue requests generation, which can use your provider quota. Closing and reopening it reuses the same response until the next check or edit. Correct answers and SQL errors stay local.
+
+FastAPI sends OpenAI the challenge task, sample table definitions, mismatch category and first written hint. The learner's SQL, result rows and reference query stay out of the model request. The model can suggest a next step, but it cannot see the exact mistake or change the grade. The browser labels generated text **AI clue · OpenAI**. A timeout, failed request or rejected reply displays a written practice clue instead.
+
+The default model is `gpt-5.4-mini`. Set `ROSE_QUERY_MODEL` to override it. See [OpenAI API keys](https://developers.openai.com/api/docs/quickstart) and [structured output](https://developers.openai.com/api/docs/guides/structured-outputs). Keep credentials in the server environment, outside browser code and repository files. This local API has no user authentication or request quotas. Add those controls before making a paid endpoint public.
 
 ### Try challenge 03
 
@@ -57,12 +74,14 @@ JOIN customers AS c ON o.id = c.id
 ORDER BY o.id;
 ```
 
-The checker finds eight rows where it expected twelve. Only the challenge ID and mismatch category go to the API. SQL and result rows stay in the browser.
+The checker finds eight rows where it expected twelve. Ask for another clue. The written clue asks you to compare orders 1 and 4. For a generated clue, check that it helps you distinguish the order number from the buyer's identifier without giving a complete query.
+
+To try the same follow-up directly against FastAPI, run this in another terminal. Omitting `mode` returns the first written hint. With `mode` set to `clue`, check the response's `source` field for `openai` or `rules`.
 
 ```sh
 curl -X POST http://127.0.0.1:8000/api/hint \
   -H 'Content-Type: application/json' \
-  -d '{"challenge_id":"03","outcome":"too_few"}'
+  -d '{"challenge_id":"03","outcome":"too_few","mode":"clue"}'
 ```
 
 Change `o.id` in the join condition to `o.customer_id`, then check again. The corrected query matches all twelve orders.
@@ -77,7 +96,9 @@ python3 -m playwright install chromium
 python3 -m unittest discover -s tests -v
 ```
 
-Set `CHROMIUM_PATH` to use a local Chromium executable. The 12 examples in `tests/attempts.json` include both valid alternative answers and common mistakes.
+Set `CHROMIUM_PATH` to use a local Chromium executable. The 12 examples in `tests/attempts.json` include both valid alternative answers and common mistakes. Tests simulate OpenAI responses and never need a real key. They verify how the app handles a response. Review real clues separately for teaching quality.
+
+For model comparisons, the `hint_model` logger emits the challenge ID, mismatch category, prompt version, model, outcome and latency at INFO level. Record whether each generated clue meets the challenge criterion. Count written fallbacks separately from successful generations.
 
 ## GitHub Pages
 

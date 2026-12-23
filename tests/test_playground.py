@@ -252,6 +252,86 @@ class Playground(unittest.TestCase):
         self.assertEqual(request.value.post_data_json, {"challenge_id": "01", "outcome": "too_many"})
         expect(message).to_contain_text("both category and price")
 
+    def test_static_join_clue_is_local_and_disappears_on_correction(self):
+        posts = []
+        self.page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
+        self.page.set_viewport_size({"width": 375, "height": 812})
+        correct = self.load_example(3)
+        wrong = correct.replace("o.customer_id", "o.id")
+        expect(self.check_answer(wrong)).to_contain_text("8 rows. Expected 12.")
+        self.page.get_by_text("Get another clue").click()
+        expect(self.page.locator("#clue-text")).to_contain_text("Orders 1 and 4")
+        expect(self.sql).to_have_value(wrong)
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 375)
+        expect(self.check_answer(correct)).to_have_class("match")
+        expect(self.page.locator("#extra-clue")).to_be_hidden()
+        expect(self.page.locator("#clue-text")).to_be_empty()
+        self.assertEqual(posts, [])
+
+    def enable_clue_api(self, handler):
+        catalogue = json.loads((ROOT / "challenges.json").read_text())
+        catalogue.update(useHintApi=True, aiClues=True)
+        self.page.route("**/challenges.json", lambda route: route.fulfill(json=catalogue))
+        self.page.route("**/api/hint", handler)
+        self.page.reload()
+        return self.load_example(3)
+
+    def test_ai_clue_is_requested_once_and_never_grades(self):
+        payloads = []
+        reply = "Which value on an order identifies the buyer?"
+
+        def respond(route):
+            body = route.request.post_data_json
+            payloads.append(body)
+            if body.get("mode") == "clue":
+                route.fulfill(json={"source": "openai", "hint": reply})
+            else:
+                route.fulfill(json={"source": "rules", "hint": "Check the join."})
+
+        correct = self.enable_clue_api(respond)
+        expect(self.check_answer(correct)).to_have_class("match")
+        self.assertEqual(payloads, [])
+        expect(self.page.locator("#extra-clue")).to_be_hidden()
+        wrong = "-- private draft\n" + correct.replace("o.customer_id", "o.id")
+        expect(self.check_answer(wrong)).to_contain_text("Check the join.")
+        request = {"challenge_id": "03", "outcome": "too_few"}
+        self.assertEqual(payloads, [request])
+        self.page.get_by_text("Ask AI for another clue").click()
+        expect(self.page.locator("#clue-text")).to_have_text(reply)
+        expect(self.page.locator("#clue-label")).to_have_text("AI clue · OpenAI")
+        self.page.click("#clue-label")
+        self.page.click("#clue-label")
+        expect(self.page.locator("#clue-text")).to_be_visible()
+        self.assertEqual(payloads, [request, {**request, "mode": "clue"}])
+        expect(self.page.locator("#feedback")).to_have_class("retry")
+        expect(self.sql).to_have_value(wrong)
+
+    def test_unavailable_ai_and_late_responses_leave_the_editor_usable(self):
+        pending = []
+
+        def respond(route):
+            if route.request.post_data_json.get("mode") == "clue":
+                pending.append(route)
+            else:
+                route.fulfill(json={"source": "rules", "hint": "Check the join."})
+
+        correct = self.enable_clue_api(respond)
+        for edit in (False, True):
+            self.check_answer(correct.replace("o.customer_id", "o.id"))
+            with self.page.expect_request("**/api/hint"):
+                self.page.click("#clue-label")
+            expect(self.page.locator("#clue-text")).to_have_text("Getting a clue…")
+            if edit:
+                self.sql.fill(correct)
+                pending.pop().fulfill(json={"source": "openai", "hint": "Outdated clue"})
+                expect(self.page.locator("#extra-clue")).to_be_hidden()
+                expect(self.page.locator("#clue-text")).to_be_empty()
+            else:
+                pending.pop().fulfill(status=503)
+                expect(self.page.locator("#clue-text")).to_contain_text("Orders 1 and 4")
+                expect(self.page.locator("#clue-label")).to_contain_text("AI unavailable")
+        expect(self.check_answer(correct)).to_have_class("match")
+
     def test_all_example_answers_on_a_small_screen(self):
         self.page.set_viewport_size({"width": 375, "height": 812})
         for i in range(1, 5):
